@@ -123,35 +123,47 @@ class GoGame:
         # Check if position is empty
         if self.board[row][col] != '.':
             return False
-
-        # Temporarily place the stone to check for suicide
+        # Temporarily place the stone to evaluate the move
         self.board[row][col] = self.current_player
 
         # Get all groups after the move
         groups = self.get_groups()
 
-        # Find groups that would be affected
+        # Separate player and opponent groups
         player_groups = [g for g in groups if g.color == self.current_player]
         opponent_groups = [g for g in groups if g.color != self.current_player]
 
-        # Check for suicide: no liberties for any of player's groups
+        # Determine if player's stones have liberties
         player_has_liberties = any(g.has_liberties() for g in player_groups)
 
-        # Check if this move captures (removes enemy groups with no liberties)
-        captures_happen = any(not g.has_liberties() for g in opponent_groups)
+        # Determine captured opponent stones (groups without liberties)
+        captured_positions: Set[Tuple[int, int]] = set()
+        for g in opponent_groups:
+            if not g.has_liberties():
+                captured_positions.update(g.stones)
 
-        # Remove the temporary stone
+        # Build the prospective board state after the move (including captures)
+        # Note: the temporary stone is already on the board; we only clear captured stones.
+        prospective_rows = []
+        for i in range(self.BOARD_SIZE):
+            row_chars = []
+            for j in range(self.BOARD_SIZE):
+                if (i, j) in captured_positions:
+                    row_chars.append('.')
+                else:
+                    row_chars.append(self.board[i][j])
+            prospective_rows.append(''.join(row_chars))
+        prospective_state = '\n'.join(prospective_rows)
+
+        # Revert the temporary placement
         self.board[row][col] = '.'
 
-        # Move is valid if:
-        # 1. Player has liberties after move, OR
-        # 2. Move captures enemy stones (even if it would be suicide)
-        if not player_has_liberties and not captures_happen:
+        # Suicide is illegal unless it captures
+        if not player_has_liberties and not captured_positions:
             return False
 
-        # Check for repetition (ko rule and superko)
-        board_state = self.get_board_state()
-        if board_state in self.move_history:
+        # Ko / Superko: compare the prospective post-move state with history
+        if prospective_state in self.move_history:
             return False
 
         return True
